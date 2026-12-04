@@ -15,6 +15,13 @@
       }
     },
     {
+      "name": "rtx5090",
+      "displayName": "RTX 5090 (SM120a) on Linux",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/rtx5090",
+      "cacheVariables": { "CMAKE_CUDA_ARCHITECTURES": "120a" }
+    },
+    {
       "name": "dev",
       "displayName": "Release products, tests and benchmarks",
       "inherits": "release",
@@ -26,6 +33,7 @@
   ],
   "buildPresets": [
     { "name": "release", "configurePreset": "release" },
+    { "name": "rtx5090", "configurePreset": "rtx5090", "targets": ["infernix-serve"] },
     { "name": "dev", "configurePreset": "dev" }
   ],
   "testPresets": [

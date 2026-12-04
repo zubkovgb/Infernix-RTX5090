@@ -14,6 +14,7 @@
 
 #include <cstdint>
 
+#if defined(__aarch64__)
 #include <arm_neon.h>
 
 #define INFERNIX_CPU_NEON 1
@@ -24,7 +25,6 @@
 // GCC refuses to inline an i8mm callee into a baseline caller.
 #define INFERNIX_I8MM_TARGET INFERNIX_TARGET("arch=armv8.6-a+i8mm")
 
-#if defined(INFERNIX_CPU_NEON)
 
 namespace infernix::ops::offloaded_moe::neon {
 
@@ -55,4 +55,4 @@ inline std::int32_t hsum(int32x4_t v) { return vaddvq_s32(v); }
 
 } // namespace infernix::ops::offloaded_moe::neon
 
-#endif // INFERNIX_CPU_NEON
+#endif // __aarch64__

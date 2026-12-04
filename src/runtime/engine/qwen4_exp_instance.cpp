@@ -171,8 +171,8 @@ ConstructedQwen4Exp construct_qwen4_exp(const EngineOptions& options, DeviceCont
             device_experts = false;
             report(options, DiagnosticLevel::Info,
                    "INFERNIX_EXPERTS_ON_GPU=0: using the pinned-host expert path");
-        } else if (!integrated) { // forced on where it cannot apply
-            throw std::runtime_error("INFERNIX_EXPERTS_ON_GPU=1 needs an integrated (unified-memory) GPU");
+        } else {
+            device_experts = true;
         }
     }
     if (device_experts && options.enable_vision && options.vision_offload == VisionOffload::On) {
@@ -184,7 +184,7 @@ ConstructedQwen4Exp construct_qwen4_exp(const EngineOptions& options, DeviceCont
         load.stream_experts = stream_experts;
         load.device_experts = device_experts;
         if (device_experts) { load.vision_offload = false; }
-        if (integrated) { load.mtp_expert_pool = false; }
+        if (integrated || device_experts) { load.mtp_expert_pool = false; }
         if (load.dflash2() && load.draft_model.empty()) {
             load.draft_model = default_dflash2_model(options.artifact_path);
         }

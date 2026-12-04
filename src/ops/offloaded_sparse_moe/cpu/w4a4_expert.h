@@ -36,7 +36,7 @@ inline constexpr int kDefaultPrefetchBytes = 2048;
 static_assert(kRecordBytes == 675 * 4096);
 
 // The expert geometries this Op computes in the `nvfp4_expert_rg16_v1` layout: Qwen3.8-Flash-Next's
-// H 2560 / I 640 (every bank and arithmetic; the constants above), and Qwen3.5-122B-A10B's
+// H 2560 / I 640 (the constants above), Qwen4-35B's H 2048 / I 512 W4A4 banks, and Qwen3.5-122B-A10B's
 // H 3072 / I 1024 (W4A16 banks only: the exact narrow, wide and CPU routes, the A4 residual wide routes
 // and the reference route).
 // The record is the gate/up matrix (2I rows, interleaved gate/up, of H) then the down matrix
@@ -159,7 +159,7 @@ enum class NarrowA16 : std::uint8_t { kExact, kA4Residual, kA8 };
 // the gate and up rows when every expert's two scales are equal, else one per scale (kA4SeparateUp).
 enum class LosslessExpertDesign : std::uint8_t { kNone, kA4, kA4SeparateUp };
 
-enum class CpuIsa { kScalar, kNeon };
+enum class CpuIsa { kScalar, kNeon, kAvx2, kAvxVnni, kAvx512Vnni };
 
 const char* cpu_isa_name(CpuIsa isa);
 bool cpu_isa_supported(CpuIsa isa);
@@ -182,16 +182,16 @@ void quantize_a4(const std::uint16_t* v, int n, float input_scale, canon::A4Bloc
 void gate_up_units(CpuIsa isa, const std::uint8_t* record, const ExpertScales& scales,
                    const canon::A4Block* const* x_gate, const canon::A4Block* const* x_up,
                    int ncols, int unit_begin, int unit_end, canon::A4Block* const* h_blocks,
-                   int prefetch_bytes = kDefaultPrefetchBytes);
+                   int prefetch_bytes = kDefaultPrefetchBytes, const ExpertShape& shape = kFlashNextShape);
 
 // Phase B for down row groups [rg_begin, rg_end): writes y[col][row] in BF16 for those rows.
 void down_rows(CpuIsa isa, const std::uint8_t* record, const ExpertScales& scales,
                const canon::A4Block* const* h_blocks, int ncols, int rg_begin, int rg_end,
-               std::uint16_t* const* y, int prefetch_bytes = kDefaultPrefetchBytes);
+               std::uint16_t* const* y, int prefetch_bytes = kDefaultPrefetchBytes, const ExpertShape& shape = kFlashNextShape);
 
 // Whole expert on one thread: y[col][0..2560) from x[col][0..2560), both BF16.
 void expert_forward(CpuIsa isa, const std::uint8_t* record, const ExpertScales& scales, int ncols,
                     const std::uint16_t* const* x, std::uint16_t* const* y,
-                    int prefetch_bytes = kDefaultPrefetchBytes);
+                    int prefetch_bytes = kDefaultPrefetchBytes, const ExpertShape& shape = kFlashNextShape);
 
 } // namespace infernix::ops::offloaded_moe

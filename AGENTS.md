@@ -42,8 +42,8 @@ Infernix is a from-scratch C++/CUDA inference engine for maximum single-GPU perf
 `Qwen3_5ForCausalLM` and `Qwen3_5MoeForCausalLM`; official Qwen3.6/3.8 artifacts and user recipes
 use the same architecture, binding and execution path. It also implements `Qwen4ExpForCausalLM`
 (Qwen3.8-Flash-Next, model family `qwen4_exp`), whose routed experts are offloaded to host memory or
-the SSD behind a VRAM expert cache. The implementation targets `sm_120a` and is tuned on NVIDIA
-GeForce RTX 5090.
+the SSD behind a VRAM expert cache. This fork also serves Qwen4-35B-A3B. The RTX 5090 preset targets `sm_120a` on Linux x86-64.
+The DGX Spark preset targets `sm_121a` on Linux aarch64.
 
 Generation uses one GPU, one resident model, one to eight resident execution lanes fixed at startup,
 bounded FIFO ingress with finite bypass, resource-pressure preemption with Replay recovery,
@@ -291,7 +291,7 @@ interpreter); the default `python`/`python3` may be a different version. Use it 
 selecting that environment or checking its version. Normal resources are the build trees
 (`build/` from the CMake presets), `out/` for converted artifacts and their `.conversion.json`
 reports, and `profiles/ncu/`, `profiles/nsys/`, `profiles/bench/`; the toolchain is CUDA 13 on
-64-bit Linux aarch64, which is the only supported platform.
+64-bit Linux (x86-64 for the RTX 5090 and aarch64 for GB10).
 Select model artifacts by explicit path, never glob order, modification time, or unqualified
 “latest”. Source checkpoints and large artifacts are prerequisites; download or regenerate them
 only when that work is in scope. Install or upgrade dependencies only when the task needs it.

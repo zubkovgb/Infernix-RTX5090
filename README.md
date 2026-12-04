@@ -1,6 +1,39 @@
-# Infernix
+# Infernix for RTX 5090
 
-A from-scratch C++20/CUDA single-GPU inference engine retuned for the **NVIDIA DGX Spark** (`NVIDIA GB10`, `sm_121a`, 128 GB unified LPDDR5X, 64-bit Linux `aarch64`), based on [Infernix](https://github.com/Wallawalla47) and [NInfer](https://github.com/Neroued/ninfer).
+This fork runs Qwen4-35B-A3B with NVFP4 experts on a single RTX 5090 under x86-64 Linux. It combines the [Infernix engine](https://github.com/Wallawalla47/Infernix) with the [Qwen4 implementation for GB10](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/commit/2c52f07cce8eb4cbc32823cfbdd28bd2c908d945). The RTX preset places routed experts in discrete VRAM and reads n-gram embeddings from a host volume. Speculative decoding uses the model's native MTP head.
+
+## Run Qwen4 on an RTX 5090
+
+Build with CMake 3.28+, Ninja, CUDA 13.4 and the Ubuntu development packages for FFmpeg, libjpeg-turbo and libcurl. For a CUDA toolkit installed outside the default search path, set `CUDACXX` to its `bin/nvcc` and pass `-DCUDAToolkit_ROOT=/path/to/cuda` at configure time.
+
+```bash
+cmake --preset rtx5090
+cmake --build --preset rtx5090 --parallel 16
+```
+
+Download the two files from the [Qwen4 FastQ-RHT16 Infernix release](https://huggingface.co/eugene-kamenev/Qwen4-35B-A3B-NVFP4-FastQ-RHT16-Infernix/tree/deb9d512b63b1ee10494c1d23ac57fb9d96f6c83) into the same directory. Together they occupy 43.3 GB on disk.
+
+```bash
+model_dir="${HF_HOME:-$HOME/.cache/huggingface}/Qwen4-35B-A3B-NVFP4-FastQ-RHT16-Infernix"
+hf download eugene-kamenev/Qwen4-35B-A3B-NVFP4-FastQ-RHT16-Infernix \
+  --revision deb9d512b63b1ee10494c1d23ac57fb9d96f6c83 \
+  --include '*.infernix' '*.ngram' --local-dir "$model_dir"
+
+tools/serve_qwen4_5090.sh "$model_dir"
+```
+
+The launcher binds to `127.0.0.1:8503` and serves the model ID `Qwen4-35B-A3B`. The GPU profile sets a 262,144-token window, one request at a time and INT8 KV. Larger windows reserve more VRAM. Append `--plan` to print the memory estimate, or pass `--max-context N --kv-capacity N` to size a different window. To run with an on-demand expert cache, set `INFERNIX_EXPERTS_ON_GPU=0`. The executable accepts the native Infernix model and companion n-gram file. ModelOpt safetensors must first be converted.
+
+```bash
+curl -fsS http://127.0.0.1:8503/health
+curl -fsS http://127.0.0.1:8503/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model":"Qwen4-35B-A3B","messages":[{"role":"user","content":"What is 17 plus 25?"}],"reasoning_effort":"off","temperature":0,"max_tokens":32}'
+```
+
+## DGX Spark
+
+The `release` preset retains the GB10 target. The following features, setup and performance figures describe the Spark build.
 
 ## Features
 

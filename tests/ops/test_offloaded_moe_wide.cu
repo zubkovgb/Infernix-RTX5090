@@ -186,11 +186,12 @@ std::vector<double> fp64_expert(const fixtures::Expert& e, const std::uint16_t* 
     return y;
 }
 
-std::vector<std::uint16_t> cpu_column(const fixtures::Expert& e, const std::uint16_t* x) {
-    std::vector<std::uint16_t> y(moe::kHidden);
+std::vector<std::uint16_t> cpu_column(const fixtures::Expert& e, const std::uint16_t* x,
+                                      const moe::ExpertShape& shape = moe::kFlashNextShape) {
+    std::vector<std::uint16_t> y(shape.hidden);
     const std::uint16_t* xp[1] = {x};
     std::uint16_t* yp[1]       = {y.data()};
-    moe::expert_forward(moe::best_cpu_isa(), e.record.data(), e.scales, 1, xp, yp);
+    moe::expert_forward(moe::best_cpu_isa(), e.record.data(), e.scales, 1, xp, yp, moe::kDefaultPrefetchBytes, shape);
     return y;
 }
 
@@ -1250,11 +1251,15 @@ void test_w4a4_35b(const char* name, int experts, int columns, int top_k, std::u
     for (int entry = 0; entry < entries; ++entry) {
         const int e    = ids[static_cast<std::size_t>(entry)];
         const int col  = entry / top_k;
-        const auto ref = fp64_expert<G>(bank[static_cast<std::size_t>(e)], &x[static_cast<std::size_t>(col) * G::kHidden]);
+        const auto& expert = bank[static_cast<std::size_t>(e)];
+        const auto* input = &x[static_cast<std::size_t>(col) * G::kHidden];
+        const auto ref = fp64_expert<G>(expert, input);
+        const auto cpu = cpu_column(expert, input, moe::kQwen4_35BShape);
+        check(error_against(cpu.data(), ref).relative_l2 <= 0x1p-4, "Qwen4-35B host expert against FP64 oracle");
         const double err = error_against(&got[static_cast<std::size_t>(entry) * G::kHidden], ref).relative_l2;
         sum_err += err;
         worst = std::max(worst, err);
-        if (err > 0x1p-4) { ++over; }
+        if (!(err <= 0x1p-4)) { ++over; }
     }
     std::printf("   35B W4A4 mean=%.3e worst=%.3e over2^-4=%ld\n", sum_err / entries, worst, over);
     check(over == 0, "Qwen4-35B W4A4: every entry within 2^-4 relative L2 of FP64 oracle");

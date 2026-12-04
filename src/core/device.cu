@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#if defined(__x86_64__)
+#include <emmintrin.h>
+#endif
 
 #include <cstdio>
 #include <cstdlib>
@@ -612,8 +615,10 @@ void wait_pinned_word(const std::uint32_t* pinned_ready, const std::uint32_t* de
 }
 
 void publish_pinned_word(std::uint32_t* pinned_ready, std::uint32_t value) noexcept {
-    // The release fence orders the prior writes before the ready flag on every target, and on
-    // AArch64 it lowers to the DMB ISHST that makes them visible to the device.
+#if defined(__x86_64__)
+    // Flush write-combining stores to pinned memory before notifying the GPU.
+    _mm_sfence();
+#endif
     std::atomic_thread_fence(std::memory_order_release);
     *static_cast<volatile std::uint32_t*>(pinned_ready) = value;
 }

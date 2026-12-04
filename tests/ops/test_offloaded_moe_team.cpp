@@ -68,7 +68,7 @@ Round make_round(std::mt19937& rng, const std::vector<fixtures::Expert>& pool, i
         if (a16) {
             moe::expert_forward_a16(isa, shape, job.record, job.scales, job.ncols, xr, yr);
         } else {
-            moe::expert_forward(isa, job.record, job.scales, job.ncols, xr, yr);
+            moe::expert_forward(isa, job.record, job.scales, job.ncols, xr, yr, moe::kDefaultPrefetchBytes, shape);
         }
         r.jobs.push_back(job);
     }
@@ -82,15 +82,15 @@ bool equal(const Round& r) {
     return true;
 }
 
-void test_worker_counts() {
+void test_worker_counts(const moe::ExpertShape& shape) {
     std::mt19937 rng(5);
     std::vector<fixtures::Expert> pool;
-    for (int i = 0; i < 4; ++i) { pool.push_back(fixtures::random_expert(rng, i == 1)); }
-    const std::vector<int> counts = g_quick ? std::vector<int>{1, 3, 4} : std::vector<int>{1, 2, 3, 4, 7, 13, 40};
+    for (int i = 0; i < 4; ++i) { pool.push_back(fixtures::random_expert(rng, i == 1, shape)); }
+    const std::vector<int> counts = g_quick ? std::vector<int>{1, 3, 4} : std::vector<int>{1, 2, 3, 4, 7, 13, shape.h_blocks()};
     for (int workers : counts) {
-        moe::CpuExpertTeam team({.workers = workers, .spin_iterations = 256, .cpus = {}});
+        moe::CpuExpertTeam team({.workers = workers, .spin_iterations = 256, .shape = shape, .cpus = {}});
         for (int n_jobs : {1, 2, 5}) {
-            Round r = make_round(rng, pool, n_jobs);
+            Round r = make_round(rng, pool, n_jobs, moe::ExpertActivation::kA4, shape);
             team.run(r.jobs);
             if (!equal(r)) {
                 std::fprintf(stderr, "workers %d jobs %d differ\n", workers, n_jobs);
@@ -178,7 +178,8 @@ void test_many_rounds_with_parking() {
 
 INFERNIX_OP_TEST(offloaded_moe_team) {
     g_quick = argc > 1 && std::string(argv[1]) == "--quick";
-    test_worker_counts();
+    test_worker_counts(moe::kFlashNextShape);
+    test_worker_counts(moe::kQwen4_35BShape);
     test_worker_counts_a16(moe::kFlashNextShape);
     test_worker_counts_a16(moe::kQwen3_5_122BShape);
     test_placement_policy();

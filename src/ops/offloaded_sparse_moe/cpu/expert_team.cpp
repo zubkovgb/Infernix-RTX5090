@@ -74,7 +74,8 @@ CpuExpertTeam::CpuExpertTeam(Options options)
       spin_iterations_(options.spin_iterations), prefetch_bytes_(options.prefetch_bytes),
       shape_(options.shape), cpus_(options.cpus), activation_(options.activation), ggml_(options.ggml) {
     if (!registered_shape(shape_) ||
-        (shape_ != kFlashNextShape && (activation_ != ExpertActivation::kA16 || ggml_))) {
+        (shape_ != kFlashNextShape && ggml_) ||
+        (shape_ == kQwen3_5_122BShape && activation_ != ExpertActivation::kA16)) {
         throw std::invalid_argument("CpuExpertTeam: this expert geometry is registered for NVFP4 A16 banks only");
     }
     if (workers_ < 1 || workers_ > shape_.h_blocks()) {
@@ -125,9 +126,9 @@ CpuExpertTeam::CpuExpertTeam(Options options)
         x_exp_.resize(static_cast<std::size_t>(max_jobs_) * kMaxColumns);
         h_exp_.resize(static_cast<std::size_t>(max_jobs_) * kMaxColumns);
     } else {
-        x_gate_.resize(xs_index(max_jobs_, 0));
-        x_up_.resize(xs_index(max_jobs_, 0));
-        h_.resize(h_index(max_jobs_, 0));
+        x_gate_.resize(xs_index(max_jobs_, 0, shape_.gate_up_blocks()));
+        x_up_.resize(x_gate_.size());
+        h_.resize(h_index(max_jobs_, 0, shape_.h_blocks()));
     }
     threads_.reserve(static_cast<std::size_t>(workers_ - 1));
     for (int w = 1; w < workers_; ++w) {
@@ -502,8 +503,10 @@ void CpuExpertTeam::work(int w) {
     // Phase 0: A4 of every job's columns, once for the team (gate scale, and up scale if distinct),
     // in slices of a column's blocks: one decode job is otherwise a single serial item while the
     // other workers wait at the barrier. Blocks quantize independently, so slicing changes no bit.
-    constexpr int kSlices = 8, kSliceBlocks = kGateUpBlocks / kSlices;
-    static_assert(kGateUpBlocks % kSlices == 0);
+    constexpr int kSlices = 8;
+    const int x_blocks = shape_.gate_up_blocks(), h_blocks = shape_.h_blocks();
+    const int slice_blocks = x_blocks / kSlices;
+    const int down_items = shape_.down_row_groups() / kRowsPerItem;
     const int quantize_items = n_jobs * kMaxColumns * 2 * kSlices;
     for (int i = next_quantize_.fetch_add(1, std::memory_order_relaxed); i < quantize_items;
          i = next_quantize_.fetch_add(1, std::memory_order_relaxed)) {
@@ -511,44 +514,44 @@ void CpuExpertTeam::work(int w) {
         const int j = column_item / (kMaxColumns * 2), c = (column_item / 2) % kMaxColumns, up = column_item % 2;
         const CpuExpertJob& job = jobs_[static_cast<std::size_t>(j)];
         if (c >= job.ncols || (up && job.scales.input_gate == job.scales.input_up)) { continue; }
-        const std::uint16_t* x = job.x[c] + static_cast<std::size_t>(slice) * kSliceBlocks * 16;
-        const std::size_t first = xs_index(j, c) + static_cast<std::size_t>(slice) * kSliceBlocks;
+        const std::uint16_t* x = job.x[c] + static_cast<std::size_t>(slice) * slice_blocks * 16;
+        const std::size_t first = xs_index(j, c, x_blocks) + static_cast<std::size_t>(slice) * slice_blocks;
         if (up) {
-            quantize_a4(x, kSliceBlocks * 16, job.scales.input_up, &x_up_[first]);
+            quantize_a4(x, slice_blocks * 16, job.scales.input_up, &x_up_[first]);
         } else {
-            quantize_a4(x, kSliceBlocks * 16, job.scales.input_gate, &x_gate_[first]);
+            quantize_a4(x, slice_blocks * 16, job.scales.input_gate, &x_gate_[first]);
         }
         beat(w);
     }
     barrier();
     // Phase A: gate/up 16-intermediate units with SwiGLU and A4 of their h block.
-    const int unit_items = n_jobs * kHBlocks;
+    const int unit_items = n_jobs * h_blocks;
     for (int i = next_unit_.fetch_add(1, std::memory_order_relaxed); i < unit_items;
          i = next_unit_.fetch_add(1, std::memory_order_relaxed)) {
-        const int j = i / kHBlocks, u = i % kHBlocks;
+        const int j = i / h_blocks, u = i % h_blocks;
         const CpuExpertJob& job = jobs_[static_cast<std::size_t>(j)];
         const bool shared = job.scales.input_gate == job.scales.input_up;
         const canon::A4Block* xg[kMaxColumns];
         const canon::A4Block* xu[kMaxColumns];
         canon::A4Block* hb[kMaxColumns];
         for (int c = 0; c < job.ncols; ++c) {
-            xg[c] = &x_gate_[xs_index(j, c)];
-            xu[c] = shared ? xg[c] : &x_up_[xs_index(j, c)];
-            hb[c] = &h_[h_index(j, c)];
+            xg[c] = &x_gate_[xs_index(j, c, x_blocks)];
+            xu[c] = shared ? xg[c] : &x_up_[xs_index(j, c, x_blocks)];
+            hb[c] = &h_[h_index(j, c, h_blocks)];
         }
-        gate_up_units(isa_, job.record, job.scales, xg, xu, job.ncols, u, u + 1, hb, prefetch_bytes_);
+        gate_up_units(isa_, job.record, job.scales, xg, xu, job.ncols, u, u + 1, hb, prefetch_bytes_, shape_);
         beat(w);
     }
     barrier();
     // Phase B: down row groups, reading all of A4(h).
-    const int row_items = n_jobs * (kDownRowGroups / kRowsPerItem);
+    const int row_items = n_jobs * down_items;
     for (int i = next_rows_.fetch_add(1, std::memory_order_relaxed); i < row_items;
          i = next_rows_.fetch_add(1, std::memory_order_relaxed)) {
-        const int j = i / (kDownRowGroups / kRowsPerItem), rg = (i % (kDownRowGroups / kRowsPerItem)) * kRowsPerItem;
+        const int j = i / down_items, rg = (i % down_items) * kRowsPerItem;
         const CpuExpertJob& job = jobs_[static_cast<std::size_t>(j)];
         const canon::A4Block* hb[kMaxColumns];
-        for (int c = 0; c < job.ncols; ++c) { hb[c] = &h_[h_index(j, c)]; }
-        down_rows(isa_, job.record, job.scales, hb, job.ncols, rg, rg + kRowsPerItem, job.y, prefetch_bytes_);
+        for (int c = 0; c < job.ncols; ++c) { hb[c] = &h_[h_index(j, c, h_blocks)]; }
+        down_rows(isa_, job.record, job.scales, hb, job.ncols, rg, rg + kRowsPerItem, job.y, prefetch_bytes_, shape_);
         beat(w);
     }
 }

@@ -76,7 +76,7 @@ CpuMissService::CpuMissService(std::vector<Layer> layers, Options options)
         throw std::invalid_argument("CPU miss service options are out of range");
     }
     const ExpertShape& shape = options_.shape;
-    if (!registered_shape(shape) || (shape != kFlashNextShape && options_.activation != ExpertActivation::kA16)) {
+    if (!registered_shape(shape) || (shape == kQwen3_5_122BShape && options_.activation != ExpertActivation::kA16)) {
         throw std::invalid_argument("CPU miss service: this expert geometry is registered for A16 banks only");
     }
     if (options_.narrow_a16 == NarrowA16::kA4Residual &&

@@ -3,6 +3,7 @@
 #include "ops/common/canonical_math.h"
 #include "ops/ggml/ggml_a8.h"
 #include "ops/offloaded_sparse_moe/cpu/neon_mad.h"
+#include "ops/offloaded_sparse_moe/cpu/x86_mad.h"
 #include "ops/offloaded_sparse_moe/nvfp4_a8.h"
 
 #include <algorithm>
