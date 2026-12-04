@@ -1333,6 +1333,15 @@ int test_reasoning_effort_substitution() {
     failures += check(!effort_is(medium, "xhigh") && !effort_is(medium, "low"),
                       "Qwen3.8 changed an effort it accepts");
 
+    const auto qwen4 = fi::CompiledChatTemplate::resolve(
+        "{%- set tier = reasoning_effort | default('high') -%}"
+        "{%- if tier not in ('off', 'low', 'high', 'xhigh') -%}{{ raise_exception('invalid tier') }}{%- endif -%}"
+        "{%- for m in messages %}{{ m.content }}{%- endfor %}[{{ tier }}]");
+    failures += check(rendered_effort(qwen4, ReasoningEffort::None).ends_with("[off]") &&
+                          qwen4.render(question, {.enable_thinking = false}).text.ends_with("[off]") &&
+                          rendered_effort(qwen4, ReasoningEffort::Medium).ends_with("[high]"),
+                      "Qwen4 disabled and enabled reasoning tiers must render using its vocabulary");
+
     // The nearest accepted effort wins in either direction; the substitute is what renders.
     const auto sparse = fi::CompiledChatTemplate::resolve(
         "{%- if reasoning_effort is defined and reasoning_effort not in ('medium', 'max') %}"

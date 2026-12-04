@@ -161,7 +161,7 @@ private:
     nlohmann::ordered_json special_tokens_;
     // One bit per thinking effort, minimal through max, that the template renders without
     // raising, found by rendering each once at resolve. A rejected effort renders as the nearest
-    // accepted one. Every bit is set until probing ends and whenever the probe cannot render.
+    // accepted one. Bit 6 selects the template literal "off" for an explicit disable.
     std::uint8_t accepted_efforts_ = 0x3f;
     // Measured by rendering each instruction position once at resolve; see role_support().
     ChatTemplateRoleSupport role_support_;

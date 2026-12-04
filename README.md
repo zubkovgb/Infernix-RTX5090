@@ -28,7 +28,7 @@ The launcher binds to `127.0.0.1:8503` and serves the model ID `Qwen4-35B-A3B`. 
 curl -fsS http://127.0.0.1:8503/health
 curl -fsS http://127.0.0.1:8503/v1/chat/completions \
   -H 'Content-Type: application/json' \
-  -d '{"model":"Qwen4-35B-A3B","messages":[{"role":"user","content":"What is 17 plus 25?"}],"reasoning_effort":"off","temperature":0,"max_tokens":32}'
+  -d '{"model":"Qwen4-35B-A3B","messages":[{"role":"user","content":"What is 17 plus 25?"}],"reasoning_effort":"none","temperature":0,"max_tokens":32}'
 ```
 
 ## DGX Spark

@@ -902,7 +902,7 @@ void parse_reasoning_effort(const Json& body, GenerationRequest& output) {
     if (value == "default" || value == "auto") { return; }
     const std::optional<RequestedReasoningEffort> parsed = parse_requested_reasoning_effort(value);
     if (!parsed) {
-        bad_request("reasoning_effort must be one of none, minimal, low, medium, high, xhigh, or "
+        bad_request("reasoning_effort must be one of none/off, minimal, low, medium, high, xhigh, or "
                     "max, or the aliases default/auto",
                     "reasoning_effort");
     }

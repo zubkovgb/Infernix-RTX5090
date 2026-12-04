@@ -45,6 +45,9 @@ struct ContentSource {
 constexpr std::array<std::string_view, 6> kThinkingEfforts = {"minimal", "low",   "medium",
                                                              "high",    "xhigh", "max"};
 
+// Templates with a dedicated off literal use this bit in addition to the six thinking tiers.
+constexpr std::uint8_t kOffLiteral = 1U << kThinkingEfforts.size();
+
 // Templates accept different effort sets (the official Qwen3.8 template only low, medium and
 // xhigh), while clients send the standard values. A rejected effort becomes the nearest accepted
 // one, and a tie rounds up so the request thinks at least as much as it asked: high and max
@@ -69,9 +72,9 @@ std::uint8_t probe_accepted_efforts(const text::JinjaTemplate& compiled,
     for (const auto& item : special_tokens.items()) control_variables.push_back(item.key());
     const text::TemplateRenderOptions execution{.control_variables = control_variables};
     const Json messages = Json::array({Json{{"role", "user"}, {"content", "probe"}}});
-    const auto renders  = [&](std::optional<std::string_view> effort) {
+    const auto renders  = [&](std::optional<std::string_view> effort, bool thinking = true) {
         Json context               = Json::object();
-        context["enable_thinking"] = true;
+        context["enable_thinking"] = thinking;
         if (effort) context["reasoning_effort"] = *effort;
         context["continue_final_message"] = false;
         context["messages"]               = messages;
@@ -91,6 +94,7 @@ std::uint8_t probe_accepted_efforts(const text::JinjaTemplate& compiled,
     for (std::size_t i = 0; i < kThinkingEfforts.size(); ++i) {
         if (renders(kThinkingEfforts[i])) accepted |= static_cast<std::uint8_t>(1U << i);
     }
+    if (!renders("none", false) && renders("off", false)) accepted |= kOffLiteral;
     return accepted;
 }
 
@@ -160,6 +164,8 @@ Json template_parameters(const ChatRenderOptions& options, const Json& special_t
          {"enable_thinking", "preserve_thinking", "reasoning_effort", "add_vision_id"}) {
         if (context.contains(name) && context[name].is_null()) context.erase(name);
     }
+    if (context.contains("reasoning_effort") && context["reasoning_effort"] == "off")
+        context["reasoning_effort"] = "none";
     if (options.enable_thinking) merge_option(context, "enable_thinking", *options.enable_thinking);
     if (options.preserve_thinking)
         merge_option(context, "preserve_thinking", *options.preserve_thinking);
@@ -189,10 +195,14 @@ Json template_parameters(const ChatRenderOptions& options, const Json& special_t
         // render as the nearest effort the template accepts.
         if (!thinking) {
             context["enable_thinking"] = false;
+            if (accepted_efforts & kOffLiteral) context["reasoning_effort"] = "off";
         } else {
             const std::string requested = effort.get<std::string>();
             context["reasoning_effort"] = accepted_effort(requested, accepted_efforts);
         }
+    } else if ((accepted_efforts & kOffLiteral) && context.contains("enable_thinking") &&
+               context["enable_thinking"] == false) {
+        context["reasoning_effort"] = "off";
     }
     context.update(special_tokens);
     return context;

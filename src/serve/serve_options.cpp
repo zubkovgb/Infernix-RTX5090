@@ -268,7 +268,7 @@ std::optional<std::size_t> parse_vram_headroom(const char* text) {
 }
 
 infernix::ReasoningEffort parse_reasoning_effort(std::string_view text) {
-    if (text == "none") { return infernix::ReasoningEffort::None; }
+    if (text == "none" || text == "off") { return infernix::ReasoningEffort::None; }
     if (text == "minimal") { return infernix::ReasoningEffort::Minimal; }
     if (text == "low") { return infernix::ReasoningEffort::Low; }
     if (text == "medium") { return infernix::ReasoningEffort::Medium; }
@@ -601,7 +601,7 @@ std::string serve_usage_text(const char* argv0) {
            "  --greedy                   force temperature 0 (exact argmax)\n"
            "  --no-thinking              disable the thinking mode (enabled by default)\n"
            "  --reasoning-effort E       default reasoning effort for the chat template:\n"
-           "                             none | minimal | low | medium | high | xhigh | max\n"
+           "                             none/off | minimal | low | medium | high | xhigh | max\n"
            "                             (none disables thinking by default)\n"
            "  --preserve-thinking        retain closed-turn assistant reasoning\n"
            "                             in later prompts\n"

@@ -172,7 +172,7 @@ const product::ConfigProgram& cli_config_program() {
 }
 
 ReasoningEffort parse_reasoning_effort(std::string_view text) {
-    if (text == "none") { return ReasoningEffort::None; }
+    if (text == "none" || text == "off") { return ReasoningEffort::None; }
     if (text == "minimal") { return ReasoningEffort::Minimal; }
     if (text == "high") { return ReasoningEffort::High; }
     if (text == "max") { return ReasoningEffort::Max; }
@@ -207,7 +207,7 @@ std::string usage_text(const char* argv0) {
            "        --regex PATTERN | --choice TEXT ...]\n"
            "       [--raw-output] [--print-token-ids] [--no-thinking] [--thinking-budget N]\n"
            "       [--reasoning-loop off|stop|conclude]\n"
-           "       [--reasoning-effort none|minimal|low|medium|high|xhigh|max]\n"
+           "       [--reasoning-effort none|off|minimal|low|medium|high|xhigh|max]\n"
            "       [--vision] [--vision-offload auto|on|off] [--vision-max-merged N]\n"
            "       [--no-cuda-graph]\n"
            "       [--log-level trace|debug|info|warning|error|critical|off]\n"
@@ -379,7 +379,7 @@ std::string usage_text(const char* argv0) {
            "  --stop-token-id N...     stop token ids\n"
            "  --stop <text>...         stop on this text\n"
            "  --reasoning-stop <text>  stop reasoning on this text\n"
-           "  --reasoning-effort E     none | minimal | low | medium | high | xhigh | max\n"
+           "  --reasoning-effort E     none/off | minimal | low | medium | high | xhigh | max\n"
            "  --no-thinking            disable the thinking mode\n"
            "  --thinking-budget N      cap model-origin thinking tokens\n"
            "  --reasoning-loop MODE    off (default) | stop | conclude: when the thinking keeps\n"
