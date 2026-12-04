@@ -31,6 +31,8 @@ curl -fsS http://127.0.0.1:8503/v1/chat/completions \
   -d '{"model":"Qwen4-35B-A3B","messages":[{"role":"user","content":"What is 17 plus 25?"}],"reasoning_effort":"none","temperature":0,"max_tokens":32}'
 ```
 
+The [RTX 5090 validation results](docs/gb10/20261204-changelog.md) include memory use, measured streaming rates and retrieval at 252,042 prompt tokens.
+
 ## DGX Spark
 
 The `release` preset retains the GB10 target. The following features, setup and performance figures describe the Spark build.
