@@ -31,7 +31,16 @@ curl -fsS http://127.0.0.1:8503/v1/chat/completions \
   -d '{"model":"Qwen4-35B-A3B","messages":[{"role":"user","content":"What is 17 plus 25?"}],"reasoning_effort":"none","temperature":0,"max_tokens":32}'
 ```
 
-The [RTX 5090 validation results](docs/gb10/20261204-changelog.md) include memory use, measured streaming rates and retrieval at 252,042 prompt tokens.
+### One-million-token context
+
+To run one request at the full native window on a 32 GB RTX 5090, keep a full copy of the routed expert banks in system RAM and let the GPU expert cache shrink as the INT8 KV pool grows. Use the same model directory and weights as above.
+
+```bash
+INFERNIX_EXPERTS_ON_GPU=0 tools/serve_qwen4_5090.sh "$model_dir" \
+  --expert-ram-layout full --max-context 1048576 --kv-capacity 1048576
+```
+
+A cold 1,047,947-token input returned its verification code in 72.1 seconds. The startup plan budgeted 25.3 GiB of host RAM including the 4 GiB host prefix cache, plus an 8 GiB OS reserve. The full INT8 KV pool takes about 12 GiB of VRAM. See the [RTX 5090 validation results](docs/gb10/20261204-changelog.md) for the resident and offload measurements.
 
 ## DGX Spark
 

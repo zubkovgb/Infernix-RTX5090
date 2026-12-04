@@ -21,5 +21,15 @@ The tested build was 7a2982a59 on an RTX 5090 (32 GB), Ubuntu x86-64, GCC 13 and
 - The default launcher served one concurrent request, native MTP, a 262,144-token context, INT8 KV and vision. Engine startup took 42.9 seconds. The engine reported 20.10 GiB for device weights and 3.01 GiB for KV. The memory plan also budgets workspace and headroom.
 - HTTP tests covered arithmetic, Russian text, image input, structured tool selection, streaming and reasoning enabled/disabled. The server returned the embedded verification code at 16,911 and 252,042 input tokens. The latter request had zero cached tokens and finished in 15.55 seconds. This tests retrieval on synthetic records.
 - Three sequential streaming requests each had 43 prompt tokens and generated 160 tokens, with reasoning disabled, temperature zero and zero cached prompt tokens. The server logged 385.6, 393.2 and 407.6 decode tokens/s. Client rates including prefill and HTTP overhead were 364.3, 373.9 and 386.5 tokens/s. These figures apply to this workload.
-- With the resident profile, the planner estimated 34.9 GiB including headroom for a 1,048,576-token context, exceeding available VRAM. No million-token inference was run.
+- With the resident profile, the planner estimated 34.9 GiB including headroom for a 1,048,576-token context, exceeding available VRAM.
 - A separate offload smoke test set `INFERNIX_EXPERTS_ON_GPU=0`, a 32,768-token window and 12 GiB VRAM headroom. Two cold requests returned the expected answers. They took approximately 1.2 and 0.53 seconds for two and three output tokens respectively. Those short requests establish functionality only.
+
+
+## Full native window with experts in host RAM
+
+The same build and weights processed a 1,047,947-token request with `INFERNIX_EXPERTS_ON_GPU=0`, `--expert-ram-layout full` and both `--max-context` and `--kv-capacity` set to 1,048,576. The test used one lane, INT8 KV, the same 1,024-token prefill chunk, native MTP, vision and 1.5 GiB of VRAM headroom.
+
+- The planner counted 16.9 GiB of routed weights, 25.3 GiB of total host allocations and a 12.0 GiB full KV pool in VRAM. During prefill the GPU cache contracted from 10,239 to 2,990 expert slots.
+- The test inserted a fresh random code 37.5% of the way through synthetic log records. With zero cached prompt tokens the model returned the exact code in 72.08 seconds. It generated 14 output tokens.
+- A follow-up on the same records had 1,047,955 input tokens and reused 1,044,480 from the prefix cache. It generated 160 tokens in 1.47 seconds end to end. The API reported 227.9 decode tokens/s. This timing includes substantial prefix reuse; the cold request above measured full prefill.
+- For comparison with the earlier 43-token streaming benchmark, three short non-streaming requests generated 160 tokens each. The server log reported 268.9, 369.3 and 374.4 decode tokens/s. The resident profile logged a median of 393.2 on the same prompts. These are single-session measurements.
